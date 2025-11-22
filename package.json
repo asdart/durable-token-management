@@ -1,0 +1,21 @@
+{
+  "name": "figma-json-uploader-plugin",
+  "version": "1.0.0",
+  "description": "A Figma plugin to upload and process JSON files",
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc --watch"
+  },
+  "keywords": [
+    "figma",
+    "plugin",
+    "json"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "@figma/plugin-typings": "^1.88.0",
+    "typescript": "^5.3.3"
+  }
+}
+

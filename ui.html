@@ -1,0 +1,1259 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>JSON to Figma Variables</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #ffffff;
+      color: #333;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .app-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid #e0e0e0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: white;
+    }
+
+    .app-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: #000;
+    }
+
+    .app-nav {
+      display: flex;
+      gap: 24px;
+      padding: 0 16px;
+      border-bottom: 1px solid #e0e0e0;
+      background: white;
+    }
+
+    .nav-tab {
+      padding: 12px 0;
+      font-size: 13px;
+      color: #666;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: all 0.2s ease;
+    }
+
+    .nav-tab.active {
+      color: #18a0fb;
+      border-bottom-color: #18a0fb;
+    }
+
+    .main-container {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    .sidebar {
+      width: 240px;
+      border-right: 1px solid #e0e0e0;
+      background: #fafafa;
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+    }
+
+    .sidebar-header {
+      padding: 16px;
+      border-bottom: 1px solid #e0e0e0;
+    }
+
+    .sidebar-search {
+      width: 100%;
+      padding: 8px 12px;
+      border: 1px solid #e0e0e0;
+      border-radius: 6px;
+      font-size: 12px;
+      background: white;
+    }
+
+    .sidebar-search:focus {
+      outline: none;
+      border-color: #18a0fb;
+    }
+
+    .token-sets {
+      padding: 16px;
+      flex: 1;
+    }
+
+    .token-set-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 0;
+      cursor: pointer;
+      font-size: 13px;
+    }
+
+    .token-set-radio,
+    .token-set-checkbox {
+      width: 16px;
+      height: 16px;
+      border: 2px solid #ccc;
+      border-radius: 50%;
+      cursor: pointer;
+      position: relative;
+    }
+
+    .token-set-checkbox {
+      border-radius: 3px;
+    }
+
+    .token-set-radio.checked {
+      border-color: #18a0fb;
+    }
+
+    .token-set-radio.checked::after {
+      content: '';
+      position: absolute;
+      width: 8px;
+      height: 8px;
+      background: #18a0fb;
+      border-radius: 50%;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+    }
+
+    .token-set-checkbox.checked {
+      background: #18a0fb;
+      border-color: #18a0fb;
+    }
+
+    .token-set-checkbox.checked::after {
+      content: '✓';
+      position: absolute;
+      color: white;
+      font-size: 10px;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+    }
+
+    .new-set-btn {
+      width: 100%;
+      padding: 8px;
+      margin-top: 8px;
+      border: 1px dashed #ccc;
+      border-radius: 6px;
+      background: white;
+      color: #666;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .new-set-btn:hover {
+      border-color: #18a0fb;
+      color: #18a0fb;
+    }
+
+    .content-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: white;
+    }
+
+    .content-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid #e0e0e0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .view-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .view-btn {
+      padding: 6px 10px;
+      border: 1px solid #e0e0e0;
+      background: white;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 12px;
+      transition: all 0.2s ease;
+    }
+
+    .view-btn.active {
+      background: #18a0fb;
+      color: white;
+      border-color: #18a0fb;
+    }
+
+    .content-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+    }
+
+    .token-section {
+      margin-bottom: 16px;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 0;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .section-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: #000;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .section-toggle {
+      font-size: 10px;
+      color: #666;
+      transition: transform 0.2s ease;
+    }
+
+    .section-toggle.collapsed {
+      transform: rotate(-90deg);
+    }
+
+    .section-add-btn {
+      padding: 4px 8px;
+      border: none;
+      background: transparent;
+      color: #666;
+      cursor: pointer;
+      font-size: 16px;
+      border-radius: 4px;
+      transition: all 0.2s ease;
+    }
+
+    .section-add-btn:hover {
+      background: #f0f0f0;
+      color: #18a0fb;
+    }
+
+    .section-content {
+      display: none;
+      padding-left: 20px;
+    }
+
+    .section-content.expanded {
+      display: block;
+    }
+
+    .color-group {
+      margin-bottom: 24px;
+    }
+
+    .color-group-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+      cursor: pointer;
+    }
+
+    .color-group-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: #000;
+    }
+
+    .color-group-toggle {
+      font-size: 10px;
+      color: #666;
+      transition: transform 0.2s ease;
+    }
+
+    .color-group-toggle.collapsed {
+      transform: rotate(-90deg);
+    }
+
+    .color-group-content {
+      display: none;
+    }
+
+    .color-group-content.expanded {
+      display: block;
+    }
+
+    .color-scale {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+
+    .color-swatch {
+      width: 32px;
+      height: 32px;
+      border-radius: 16px;
+      border: 1px solid rgba(0, 0, 0, 0.1);
+      cursor: pointer;
+      transition: transform 0.2s ease;
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .color-swatch:hover {
+      transform: scale(1.05);
+      z-index: 10;
+    }
+
+    .color-swatch-alpha {
+      background-image: 
+        linear-gradient(45deg, #ccc 25%, transparent 25%),
+        linear-gradient(-45deg, #ccc 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #ccc 75%),
+        linear-gradient(-45deg, transparent 75%, #ccc 75%);
+      background-size: 8px 8px;
+      background-position: 0 0, 0 4px, 4px -4px, -4px 0px;
+    }
+
+    .code-view {
+      display: none;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    .code-view.active {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .code-editor-container {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+      min-height: 0;
+      overflow: hidden;
+      height: 100%;
+    }
+
+    .code-editor-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      flex-shrink: 0;
+    }
+
+    .code-editor-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: #000;
+    }
+
+    .code-editor-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .search-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px;
+      background: #f5f5f5;
+      border-radius: 6px;
+      border: 1px solid #e0e0e0;
+      margin-bottom: 12px;
+      flex-shrink: 0;
+    }
+
+    .search-input-wrapper {
+      flex: 1;
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .search-input {
+      width: 100%;
+      padding: 6px 28px 6px 8px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      font-size: 12px;
+      font-family: inherit;
+      background: white;
+    }
+
+    .search-input:focus {
+      outline: none;
+      border-color: #18a0fb;
+    }
+
+    .search-icon {
+      position: absolute;
+      right: 8px;
+      color: #999;
+      font-size: 14px;
+      pointer-events: none;
+    }
+
+    .search-controls {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .search-count {
+      font-size: 11px;
+      color: #666;
+      padding: 0 8px;
+      white-space: nowrap;
+    }
+
+    .search-nav-btn {
+      padding: 4px 8px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      background: white;
+      cursor: pointer;
+      font-size: 11px;
+      color: #333;
+      transition: all 0.2s ease;
+    }
+
+    .search-nav-btn:hover:not(:disabled) {
+      background: #f0f0f0;
+      border-color: #999;
+    }
+
+    .search-nav-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .search-close {
+      padding: 4px 8px;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      font-size: 14px;
+      color: #999;
+      border-radius: 4px;
+      transition: all 0.2s ease;
+    }
+
+    .search-close:hover {
+      background: #e0e0e0;
+      color: #333;
+    }
+
+    .textarea-wrapper {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      position: relative;
+      overflow: hidden;
+    }
+
+    textarea {
+      width: 100%;
+      flex: 1;
+      padding: 12px;
+      border: 1px solid #e0e0e0;
+      border-radius: 6px;
+      font-family: 'Monaco', 'Courier New', monospace;
+      font-size: 12px;
+      line-height: 1.5;
+      background: #fafafa;
+      color: #333;
+      resize: none;
+      transition: border-color 0.2s ease;
+      white-space: pre;
+      overflow: auto;
+      min-height: 0;
+    }
+
+    textarea:focus {
+      outline: none;
+      border-color: #18a0fb;
+      background: #fff;
+    }
+
+    textarea.error {
+      border-color: #dc3545;
+    }
+
+    .btn {
+      padding: 6px 12px;
+      border: none;
+      border-radius: 4px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .btn-primary {
+      background: #18a0fb;
+      color: white;
+    }
+
+    .btn-primary:hover {
+      background: #1592e6;
+    }
+
+    .btn-primary:disabled {
+      background: #ccc;
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      background: #f0f0f0;
+      color: #333;
+    }
+
+    .btn-secondary:hover {
+      background: #e0e0e0;
+    }
+
+    .action-bar {
+      padding: 12px 16px;
+      border-top: 1px solid #e0e0e0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: white;
+    }
+
+    .action-bar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .action-bar-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 11px;
+      color: #666;
+    }
+
+    .apply-btn {
+      padding: 8px 16px;
+      background: #18a0fb;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .apply-btn:hover {
+      background: #1592e6;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 60px 20px;
+      color: #999;
+    }
+
+    .empty-state-icon {
+      font-size: 48px;
+      margin-bottom: 12px;
+      opacity: 0.5;
+    }
+
+    .empty-state-text {
+      font-size: 14px;
+    }
+
+    .upload-area {
+      border: 2px dashed #ccc;
+      border-radius: 8px;
+      padding: 40px 20px;
+      text-align: center;
+      background: #f9f9f9;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      margin-bottom: 16px;
+    }
+
+    .upload-area:hover {
+      border-color: #18a0fb;
+      background: #f0f8ff;
+    }
+
+    .upload-area.dragover {
+      border-color: #18a0fb;
+      background: #e6f4ff;
+    }
+
+    .upload-icon {
+      font-size: 48px;
+      margin-bottom: 12px;
+    }
+
+    .upload-text {
+      font-size: 14px;
+      color: #666;
+      margin-bottom: 4px;
+    }
+
+    .upload-hint {
+      font-size: 12px;
+      color: #999;
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+
+    .collection-input {
+      padding: 8px 12px;
+      border: 1px solid #e0e0e0;
+      border-radius: 6px;
+      font-size: 12px;
+      font-family: inherit;
+      margin-bottom: 16px;
+      width: 100%;
+    }
+
+    .collection-input:focus {
+      outline: none;
+      border-color: #18a0fb;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-header">
+    <div class="app-title">JSON to Figma Variables</div>
+  </div>
+
+  <div class="app-nav">
+    <div class="nav-tab active" data-tab="tokens">Tokens</div>
+    <div class="nav-tab" data-tab="code">Code</div>
+  </div>
+
+  <div class="main-container">
+    <div class="sidebar">
+      <div class="sidebar-header">
+        <input type="text" class="sidebar-search" id="sidebarSearch" placeholder="Search">
+      </div>
+      <div class="token-sets">
+        <div class="token-set-item">
+          <div class="token-set-radio checked" data-set="default"></div>
+          <span>default</span>
+        </div>
+        <button class="new-set-btn" id="newSetBtn">+ New Set</button>
+      </div>
+    </div>
+
+    <div class="content-area">
+      <div class="content-header">
+        <div></div>
+        <div class="view-controls">
+          <button class="view-btn active" id="listViewBtn" data-view="list">☰</button>
+          <button class="view-btn" id="codeViewBtn" data-view="code">{}</button>
+        </div>
+      </div>
+
+      <div class="content-body" id="contentBody">
+        <div class="upload-area" id="uploadArea">
+          <div class="upload-icon">📄</div>
+          <div class="upload-text">Click to upload or drag and drop</div>
+          <div class="upload-hint">JSON files with color values</div>
+          <input type="file" id="fileInput" accept=".json,application/json">
+        </div>
+
+        <input type="text" class="collection-input" id="collectionName" placeholder="Collection Name" value="Design Tokens">
+
+        <div class="token-section">
+          <div class="section-header" id="colorSectionHeader">
+            <div class="section-title">
+              <span class="section-toggle" id="colorSectionToggle">▼</span>
+              <span>Color</span>
+            </div>
+            <button class="section-add-btn">+</button>
+          </div>
+          <div class="section-content expanded" id="colorSectionContent">
+            <div id="colorGroups"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="code-view" id="codeView">
+        <div class="code-editor-container">
+          <div class="code-editor-header">
+            <div class="code-editor-label">JSON Editor</div>
+            <div class="code-editor-actions">
+              <button class="btn btn-secondary" id="formatBtn">Format</button>
+              <button class="btn btn-secondary" id="clearBtn">Clear</button>
+            </div>
+          </div>
+          <div class="search-bar" id="searchBar" style="display: none;">
+            <div class="search-input-wrapper">
+              <input type="text" class="search-input" id="searchInput" placeholder="Search...">
+              <span class="search-icon">🔍</span>
+            </div>
+            <div class="search-controls">
+              <span class="search-count" id="searchCount"></span>
+              <button class="search-nav-btn" id="searchPrevBtn" title="Previous">↑</button>
+              <button class="search-nav-btn" id="searchNextBtn" title="Next">↓</button>
+              <button class="search-close" id="searchCloseBtn" title="Close">×</button>
+            </div>
+          </div>
+          <div class="textarea-wrapper">
+            <textarea id="jsonEditor" placeholder='{\n  "colors": {\n    "primary": "#18a0fb",\n    "secondary": "#666666"\n  }\n}'></textarea>
+            <button class="btn btn-secondary" id="searchToggleBtn" title="Search (Ctrl+F)" style="position: absolute; top: 12px; right: 12px; padding: 6px 10px; z-index: 10;">🔍</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="action-bar">
+    <div class="action-bar-left">
+      <button class="apply-btn" id="applyBtn" disabled>Apply to selection</button>
+    </div>
+    <div class="action-bar-right">
+      <span>V 1.0.0</span>
+    </div>
+  </div>
+
+  <script>
+    // DOM elements
+    const navTabs = document.querySelectorAll('.nav-tab');
+    const listViewBtn = document.getElementById('listViewBtn');
+    const codeViewBtn = document.getElementById('codeViewBtn');
+    const contentBody = document.getElementById('contentBody');
+    const codeView = document.getElementById('codeView');
+    const uploadArea = document.getElementById('uploadArea');
+    const fileInput = document.getElementById('fileInput');
+    const jsonEditor = document.getElementById('jsonEditor');
+    const collectionNameInput = document.getElementById('collectionName');
+    const applyBtn = document.getElementById('applyBtn');
+    const colorSectionHeader = document.getElementById('colorSectionHeader');
+    const colorSectionToggle = document.getElementById('colorSectionToggle');
+    const colorSectionContent = document.getElementById('colorSectionContent');
+    const colorGroups = document.getElementById('colorGroups');
+    const formatBtn = document.getElementById('formatBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const searchBar = document.getElementById('searchBar');
+    const searchInput = document.getElementById('searchInput');
+    const searchToggleBtn = document.getElementById('searchToggleBtn');
+    const searchPrevBtn = document.getElementById('searchPrevBtn');
+    const searchNextBtn = document.getElementById('searchNextBtn');
+    const searchCloseBtn = document.getElementById('searchCloseBtn');
+    const searchCount = document.getElementById('searchCount');
+
+    let jsonData = null;
+    let validationTimeout = null;
+    let searchMatches = [];
+    let currentMatchIndex = -1;
+
+    // Navigation tabs
+    navTabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        navTabs.forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        const tabName = tab.dataset.tab;
+        if (tabName === 'code') {
+          listViewBtn.classList.remove('active');
+          codeViewBtn.classList.add('active');
+          contentBody.style.display = 'none';
+          codeView.classList.add('active');
+        } else {
+          codeViewBtn.classList.remove('active');
+          listViewBtn.classList.add('active');
+          codeView.classList.remove('active');
+          contentBody.style.display = 'block';
+        }
+      });
+    });
+
+    // View toggles
+    listViewBtn.addEventListener('click', () => {
+      listViewBtn.classList.add('active');
+      codeViewBtn.classList.remove('active');
+      contentBody.style.display = 'block';
+      codeView.classList.remove('active');
+    });
+
+    codeViewBtn.addEventListener('click', () => {
+      codeViewBtn.classList.add('active');
+      listViewBtn.classList.remove('active');
+      contentBody.style.display = 'none';
+      codeView.classList.add('active');
+    });
+
+    // Section toggle
+    colorSectionHeader.addEventListener('click', () => {
+      const isExpanded = colorSectionContent.classList.contains('expanded');
+      if (isExpanded) {
+        colorSectionContent.classList.remove('expanded');
+        colorSectionToggle.classList.add('collapsed');
+      } else {
+        colorSectionContent.classList.add('expanded');
+        colorSectionToggle.classList.remove('collapsed');
+      }
+    });
+
+    // File upload
+    uploadArea.addEventListener('click', () => fileInput.click());
+    uploadArea.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      uploadArea.classList.add('dragover');
+    });
+    uploadArea.addEventListener('dragleave', () => {
+      uploadArea.classList.remove('dragover');
+    });
+    uploadArea.addEventListener('drop', (e) => {
+      e.preventDefault();
+      uploadArea.classList.remove('dragover');
+      const files = e.dataTransfer.files;
+      if (files.length > 0) handleFile(files[0]);
+    });
+    fileInput.addEventListener('change', (e) => {
+      const files = e.target.files;
+      if (files.length > 0) handleFile(files[0]);
+    });
+
+    function handleFile(file) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          jsonData = parsed;
+          jsonEditor.value = JSON.stringify(parsed, null, 2);
+          jsonEditor.classList.remove('error');
+          uploadArea.style.display = 'none';
+          renderColorPalette();
+          applyBtn.disabled = false;
+        } catch (error) {
+          jsonEditor.value = e.target.result;
+          jsonEditor.classList.add('error');
+          jsonData = null;
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // Color functions
+    function isColorString(str) {
+      if (typeof str !== 'string') return false;
+      const trimmed = str.trim();
+      return /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$/.test(trimmed) ||
+             /^rgba?\([\d\s,\.]+\)$/.test(trimmed) ||
+             /^hsla?\([\d\s,\.%]+\)$/.test(trimmed);
+    }
+
+    // Extract colors from JSON object - handles nested structures and $value format
+    function extractColors(obj, prefix = '', result = []) {
+      for (const key in obj) {
+        if (obj.hasOwnProperty(key)) {
+          const newKey = prefix ? `${prefix}/${key}` : key;
+          const value = obj[key];
+          
+          // Check if this is a color value directly
+          if (typeof value === 'string' && isColorString(value)) {
+            result.push({ key: newKey, value: String(value) });
+          }
+          // Check if value is an object with a $value property (token format)
+          else if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+            // Check for $value property (common in design token formats)
+            if (value.$value && typeof value.$value === 'string' && isColorString(value.$value)) {
+              result.push({ key: newKey, value: String(value.$value) });
+            }
+            // Check if object contains direct color strings
+            else if (Object.values(value).some(v => typeof v === 'string' && isColorString(v))) {
+              // This object contains color strings, extract them
+              extractColors(value, newKey, result);
+            }
+            // Otherwise, recursively search nested objects
+            else {
+              extractColors(value, newKey, result);
+            }
+          }
+        }
+      }
+      return result;
+    }
+
+    function colorToRgb(colorStr) {
+      const trimmed = colorStr.trim();
+      if (trimmed.startsWith('#')) {
+        let hex = trimmed.slice(1);
+        if (hex.length === 3) hex = hex.split('').map(c => c + c).join('');
+        if (hex.length === 8) hex = hex.slice(0, 6);
+        if (hex.length === 6) {
+          return {
+            r: parseInt(hex.slice(0, 2), 16),
+            g: parseInt(hex.slice(2, 4), 16),
+            b: parseInt(hex.slice(4, 6), 16)
+          };
+        }
+      }
+      if (trimmed.startsWith('rgb')) {
+        const matches = trimmed.match(/\d+\.?\d*/g);
+        if (matches && matches.length >= 3) {
+          return {
+            r: Math.round(parseFloat(matches[0])),
+            g: Math.round(parseFloat(matches[1])),
+            b: Math.round(parseFloat(matches[2]))
+          };
+        }
+      }
+      return { r: 0, g: 0, b: 0 };
+    }
+
+    function rgbToHex(r, g, b) {
+      return '#' + [r, g, b].map(x => {
+        const hex = Math.round(x).toString(16);
+        return hex.length === 1 ? '0' + hex : hex;
+      }).join('').toUpperCase();
+    }
+
+    function generateColorScale(rgb) {
+      const scales = [];
+      const { r, g, b } = rgb;
+      for (let i = 0; i < 12; i++) {
+        let factor;
+        if (i < 6) {
+          factor = i / 5;
+          const lightFactor = 1 - factor * 0.5;
+          scales.push({
+            r: Math.round(255 - (255 - r) * (1 - lightFactor)),
+            g: Math.round(255 - (255 - g) * (1 - lightFactor)),
+            b: Math.round(255 - (255 - b) * (1 - lightFactor))
+          });
+        } else {
+          factor = (i - 5) / 6;
+          const darkFactor = 1 - factor;
+          scales.push({
+            r: Math.round(r * darkFactor),
+            g: Math.round(g * darkFactor),
+            b: Math.round(b * darkFactor)
+          });
+        }
+      }
+      return scales;
+    }
+
+    function groupColors(colors) {
+      const groups = {};
+      colors.forEach(({ key, value }) => {
+        const parts = key.split('/');
+        const groupName = parts.length > 1 ? parts[0] : 'Other';
+        const colorName = parts.length > 1 ? parts.slice(1).join('/') : key;
+        if (!groups[groupName]) groups[groupName] = [];
+        groups[groupName].push({ name: colorName, fullName: key, value });
+      });
+      return groups;
+    }
+
+    function renderColorPalette() {
+      if (!jsonData) {
+        colorGroups.innerHTML = '<div class="empty-state"><div class="empty-state-text">No colors found</div></div>';
+        return;
+      }
+
+      const colors = extractColors(jsonData);
+      if (colors.length === 0) {
+        colorGroups.innerHTML = '<div class="empty-state"><div class="empty-state-text">No colors found</div></div>';
+        return;
+      }
+
+      // Group colors by their parent path (e.g., colors/freshgreen/1, colors/freshgreen/2 -> colors/freshgreen)
+      const colorGroupsMap = {};
+      colors.forEach(color => {
+        const parts = color.key.split('/');
+        // If it's a nested color (has more than 2 parts), group by parent
+        if (parts.length > 2) {
+          const parentKey = parts.slice(0, -1).join('/');
+          const colorName = parts[0]; // Top level name (e.g., "colors")
+          const subName = parts.slice(1, -1).join('/'); // Middle parts
+          const finalName = parts[parts.length - 1]; // Last part (e.g., "1", "2")
+          
+          const groupKey = `${colorName}/${subName}`;
+          if (!colorGroupsMap[groupKey]) {
+            colorGroupsMap[groupKey] = {
+              name: subName || colorName,
+              colors: []
+            };
+          }
+          colorGroupsMap[groupKey].colors.push({
+            name: finalName,
+            value: color.value,
+            fullKey: color.key
+          });
+        } else {
+          // Single color, use its name
+          const colorName = parts[parts.length - 1];
+          const groupKey = parts[0];
+          if (!colorGroupsMap[groupKey]) {
+            colorGroupsMap[groupKey] = {
+              name: colorName,
+              colors: []
+            };
+          }
+          colorGroupsMap[groupKey].colors.push({
+            name: colorName,
+            value: color.value,
+            fullKey: color.key
+          });
+        }
+      });
+
+      // Sort groups and colors
+      const sortedGroups = Object.keys(colorGroupsMap).sort().map(key => ({
+        key,
+        ...colorGroupsMap[key]
+      }));
+
+      let html = '';
+
+      sortedGroups.forEach(group => {
+        // Sort colors within group
+        group.colors.sort((a, b) => {
+          // Try to sort numerically if possible, otherwise alphabetically
+          const aNum = parseInt(a.name);
+          const bNum = parseInt(b.name);
+          if (!isNaN(aNum) && !isNaN(bNum)) {
+            return aNum - bNum;
+          }
+          return a.name.localeCompare(b.name);
+        });
+
+        html += `<div class="color-group">`;
+        html += `<div class="color-group-header" data-group="${group.key}">`;
+        html += `<span class="color-group-toggle">▼</span>`;
+        html += `<span class="color-group-title">${group.name}</span>`;
+        html += `</div>`;
+        html += `<div class="color-group-content expanded">`;
+        
+        // Show all colors from this group in a single horizontal row
+        html += `<div class="color-scale">`;
+        group.colors.forEach(colorItem => {
+          html += `<div class="color-swatch" style="background-color: ${colorItem.value}" title="${colorItem.name}: ${colorItem.value}"></div>`;
+        });
+        html += `</div>`;
+        
+        html += `</div></div>`;
+      });
+
+      colorGroups.innerHTML = html;
+
+      // Add toggle handlers
+      document.querySelectorAll('.color-group-header').forEach(header => {
+        header.addEventListener('click', () => {
+          const content = header.nextElementSibling;
+          const toggle = header.querySelector('.color-group-toggle');
+          const isExpanded = content.classList.contains('expanded');
+          if (isExpanded) {
+            content.classList.remove('expanded');
+            toggle.classList.add('collapsed');
+          } else {
+            content.classList.add('expanded');
+            toggle.classList.remove('collapsed');
+          }
+        });
+      });
+    }
+
+    // JSON editor functions
+    function validateJSON(text) {
+      try {
+        const parsed = JSON.parse(text);
+        jsonEditor.classList.remove('error');
+        jsonData = parsed;
+        renderColorPalette();
+        return true;
+      } catch (error) {
+        jsonEditor.classList.add('error');
+        jsonData = null;
+        return false;
+      }
+    }
+
+    jsonEditor.addEventListener('input', () => {
+      clearTimeout(validationTimeout);
+      validationTimeout = setTimeout(() => {
+        validateJSON(jsonEditor.value);
+        applyBtn.disabled = !jsonData;
+      }, 300);
+    });
+
+    formatBtn.addEventListener('click', () => {
+      const text = jsonEditor.value.trim();
+      if (!text) return;
+      try {
+        const parsed = JSON.parse(text);
+        jsonEditor.value = JSON.stringify(parsed, null, 2);
+        jsonEditor.classList.remove('error');
+        jsonData = parsed;
+        renderColorPalette();
+      } catch (error) {
+        jsonEditor.classList.add('error');
+      }
+    });
+
+    clearBtn.addEventListener('click', () => {
+      jsonEditor.value = '';
+      jsonData = null;
+      applyBtn.disabled = true;
+      uploadArea.style.display = 'block';
+      colorGroups.innerHTML = '';
+    });
+
+    // Search functionality
+    function performSearch(query) {
+      if (!query.trim()) {
+        searchMatches = [];
+        currentMatchIndex = -1;
+        updateSearchUI();
+        return;
+      }
+      const text = jsonEditor.value;
+      const regex = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+      searchMatches = [];
+      let match;
+      while ((match = regex.exec(text)) !== null) {
+        searchMatches.push({ index: match.index, length: match[0].length });
+      }
+      currentMatchIndex = searchMatches.length > 0 ? 0 : -1;
+      updateSearchUI();
+      scrollToMatch();
+    }
+
+    function updateSearchUI() {
+      if (searchMatches.length === 0) {
+        searchCount.textContent = 'No matches';
+        searchPrevBtn.disabled = true;
+        searchNextBtn.disabled = true;
+      } else {
+        searchCount.textContent = `${currentMatchIndex + 1} / ${searchMatches.length}`;
+        searchPrevBtn.disabled = false;
+        searchNextBtn.disabled = false;
+      }
+    }
+
+    function scrollToMatch() {
+      if (currentMatchIndex < 0 || currentMatchIndex >= searchMatches.length) return;
+      const match = searchMatches[currentMatchIndex];
+      jsonEditor.focus();
+      jsonEditor.setSelectionRange(match.index, match.index + match.length);
+    }
+
+    function goToNextMatch() {
+      if (searchMatches.length === 0) return;
+      currentMatchIndex = (currentMatchIndex + 1) % searchMatches.length;
+      updateSearchUI();
+      scrollToMatch();
+    }
+
+    function goToPrevMatch() {
+      if (searchMatches.length === 0) return;
+      currentMatchIndex = (currentMatchIndex - 1 + searchMatches.length) % searchMatches.length;
+      updateSearchUI();
+      scrollToMatch();
+    }
+
+    searchToggleBtn.addEventListener('click', () => {
+      if (searchBar.style.display === 'none') {
+        searchBar.style.display = 'flex';
+        searchInput.focus();
+        if (searchInput.value) performSearch(searchInput.value);
+      } else {
+        searchBar.style.display = 'none';
+        searchInput.value = '';
+        searchMatches = [];
+        currentMatchIndex = -1;
+      }
+    });
+
+    searchInput.addEventListener('input', (e) => performSearch(e.target.value));
+    searchNextBtn.addEventListener('click', goToNextMatch);
+    searchPrevBtn.addEventListener('click', goToPrevMatch);
+    searchCloseBtn.addEventListener('click', () => {
+      searchBar.style.display = 'none';
+      searchInput.value = '';
+      searchMatches = [];
+      currentMatchIndex = -1;
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'f') {
+        e.preventDefault();
+        if (codeView.classList.contains('active')) {
+          searchToggleBtn.click();
+        }
+      }
+      if (searchBar.style.display !== 'none') {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          goToNextMatch();
+        } else if (e.key === 'Enter' && e.shiftKey) {
+          e.preventDefault();
+          goToPrevMatch();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          searchCloseBtn.click();
+        }
+      }
+    });
+
+    // Apply button
+    applyBtn.addEventListener('click', () => {
+      if (!jsonData) return;
+      const collectionName = collectionNameInput.value.trim() || 'Design Tokens';
+      parent.postMessage({
+        pluginMessage: {
+          type: 'upload-json',
+          data: jsonData,
+          collectionName: collectionName
+        }
+      }, '*');
+    });
+
+    // Listen for messages from plugin code
+    window.onmessage = (event) => {
+      const msg = event.data.pluginMessage;
+      if (msg.type === 'success') {
+        applyBtn.textContent = '✓ Applied';
+        setTimeout(() => {
+          applyBtn.textContent = 'Apply to selection';
+        }, 2000);
+      } else if (msg.type === 'error') {
+        alert(msg.message);
+      }
+    };
+  </script>
+</body>
+</html>
