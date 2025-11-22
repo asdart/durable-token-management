@@ -23,8 +23,8 @@ function isColorString(str: string): boolean {
   return false;
 }
 
-// Helper function to convert color string to RGB
-function parseColor(colorStr: string): RGB {
+// Helper function to convert color string to RGB or RGBA
+function parseColor(colorStr: string, hasAlpha: boolean = false): RGB | RGBA {
   const trimmed = colorStr.trim();
   
   // Hex color
@@ -36,32 +36,88 @@ function parseColor(colorStr: string): RGB {
       hex = hex.split('').map(char => char + char).join('');
     }
     
-    // Handle 8-character hex with alpha (ignore alpha for now)
+    // Handle 8-character hex with alpha
     if (hex.length === 8) {
-      hex = hex.slice(0, 6);
+      const r = parseInt(hex.slice(0, 2), 16) / 255;
+      const g = parseInt(hex.slice(2, 4), 16) / 255;
+      const b = parseInt(hex.slice(4, 6), 16) / 255;
+      const a = parseInt(hex.slice(6, 8), 16) / 255;
+      return { r, g, b, a };
     }
     
     if (hex.length === 6) {
       const r = parseInt(hex.slice(0, 2), 16) / 255;
       const g = parseInt(hex.slice(2, 4), 16) / 255;
       const b = parseInt(hex.slice(4, 6), 16) / 255;
+      // If hasAlpha flag is true but no alpha in hex, default to full opacity
+      if (hasAlpha) {
+        return { r, g, b, a: 1 };
+      }
       return { r, g, b };
     }
   }
   
-  // RGB/RGBA
-  if (trimmed.startsWith('rgb')) {
+  // RGBA with alpha
+  if (trimmed.startsWith('rgba')) {
     const matches = trimmed.match(/\d+\.?\d*/g);
-    if (matches && matches.length >= 3) {
+    if (matches && matches.length >= 4) {
       return {
         r: parseFloat(matches[0]) / 255,
         g: parseFloat(matches[1]) / 255,
-        b: parseFloat(matches[2]) / 255
+        b: parseFloat(matches[2]) / 255,
+        a: parseFloat(matches[3])
       };
     }
   }
   
-  // HSL/HSLA - convert to RGB
+  // RGB without alpha
+  if (trimmed.startsWith('rgb')) {
+    const matches = trimmed.match(/\d+\.?\d*/g);
+    if (matches && matches.length >= 3) {
+      const r = parseFloat(matches[0]) / 255;
+      const g = parseFloat(matches[1]) / 255;
+      const b = parseFloat(matches[2]) / 255;
+      // If hasAlpha flag is true but no alpha in RGB, default to full opacity
+      if (hasAlpha) {
+        return { r: r, g: g, b: b, a: 1 };
+      }
+      return { r: r, g: g, b: b };
+    }
+  }
+  
+  // HSLA with alpha
+  if (trimmed.startsWith('hsla')) {
+    const matches = trimmed.match(/\d+\.?\d*/g);
+    if (matches && matches.length >= 4) {
+      const h = parseFloat(matches[0]) / 360;
+      const s = parseFloat(matches[1]) / 100;
+      const l = parseFloat(matches[2]) / 100;
+      const a = parseFloat(matches[3]);
+      
+      // Convert HSL to RGB
+      const c = (1 - Math.abs(2 * l - 1)) * s;
+      const x = c * (1 - Math.abs(((h * 6) % 2) - 1));
+      const m = l - c / 2;
+      
+      let r = 0, g = 0, b = 0;
+      
+      if (h < 1/6) { r = c; g = x; b = 0; }
+      else if (h < 2/6) { r = x; g = c; b = 0; }
+      else if (h < 3/6) { r = 0; g = c; b = x; }
+      else if (h < 4/6) { r = 0; g = x; b = c; }
+      else if (h < 5/6) { r = x; g = 0; b = c; }
+      else { r = c; g = 0; b = x; }
+      
+      return {
+        r: r + m,
+        g: g + m,
+        b: b + m,
+        a: a
+      };
+    }
+  }
+  
+  // HSL without alpha - convert to RGB
   if (trimmed.startsWith('hsl')) {
     const matches = trimmed.match(/\d+\.?\d*/g);
     if (matches && matches.length >= 3) {
@@ -83,15 +139,22 @@ function parseColor(colorStr: string): RGB {
       else if (h < 5/6) { r = x; g = 0; b = c; }
       else { r = c; g = 0; b = x; }
       
-      return {
-        r: r + m,
-        g: g + m,
-        b: b + m
-      };
+      const finalR = r + m;
+      const finalG = g + m;
+      const finalB = b + m;
+      
+      // If hasAlpha flag is true but no alpha in HSL, default to full opacity
+      if (hasAlpha) {
+        return { r: finalR, g: finalG, b: finalB, a: 1 };
+      }
+      return { r: finalR, g: finalG, b: finalB };
     }
   }
   
   // Default to black if parsing fails
+  if (hasAlpha) {
+    return { r: 0, g: 0, b: 0, a: 1 };
+  }
   return { r: 0, g: 0, b: 0 };
 }
 
@@ -109,7 +172,8 @@ function sanitizeVariableName(name: string): string {
 }
 
 // Helper function to flatten nested objects and extract only color values
-function extractColors(obj: any, prefix: string = '', result: Array<{ key: string; value: string; groupName?: string; varName?: string }> = []): Array<{ key: string; value: string; groupName?: string; varName?: string }> {
+// Supports three-level nesting: topLevelGroup/colorNameGroup/variableNumber
+function extractColors(obj: any, prefix: string = '', result: Array<{ key: string; value: string; topLevelGroup?: string; colorNameGroup?: string; varName?: string }> = []): Array<{ key: string; value: string; topLevelGroup?: string; colorNameGroup?: string; varName?: string }> {
   for (const key in obj) {
     if (obj.hasOwnProperty(key)) {
       const newKey = prefix ? `${prefix}/${key}` : key;
@@ -119,14 +183,27 @@ function extractColors(obj: any, prefix: string = '', result: Array<{ key: strin
         // Check if this object has a $value property (design token format)
         if (value.$value && typeof value.$value === 'string' && isColorString(value.$value)) {
           const parts = newKey.split('/');
-          // Extract group name (second to last part) and variable name (last part)
-          if (parts.length >= 2) {
-            const groupName = parts[parts.length - 2];
-            const varName = parts[parts.length - 1];
+          // Extract three-level structure: topLevelGroup/colorNameGroup/variableNumber
+          if (parts.length >= 3) {
+            const topLevelGroup = parts[0]; // e.g., "colors", "colorsA", "colorsDark", "colorsDarkA"
+            const colorNameGroup = parts[parts.length - 2]; // e.g., "red", "redA", "redDark", "redDarkA"
+            const varName = parts[parts.length - 1]; // e.g., "1", "2", "3"
             result.push({ 
               key: newKey, 
               value: String(value.$value),
-              groupName: groupName,
+              topLevelGroup: topLevelGroup,
+              colorNameGroup: colorNameGroup,
+              varName: varName
+            });
+          } else if (parts.length === 2) {
+            // Two-level structure: groupName/variableNumber
+            const groupName = parts[0];
+            const varName = parts[1];
+            result.push({ 
+              key: newKey, 
+              value: String(value.$value),
+              topLevelGroup: groupName,
+              colorNameGroup: groupName,
               varName: varName
             });
           } else {
@@ -137,15 +214,27 @@ function extractColors(obj: any, prefix: string = '', result: Array<{ key: strin
           extractColors(value, newKey, result);
         }
       } else if (typeof value === 'string' && isColorString(value)) {
-        // Extract group name and variable name from key path
+        // Extract three-level structure from key path
         const parts = newKey.split('/');
-        if (parts.length >= 2) {
-          const groupName = parts[parts.length - 2];
+        if (parts.length >= 3) {
+          const topLevelGroup = parts[0];
+          const colorNameGroup = parts[parts.length - 2];
           const varName = parts[parts.length - 1];
           result.push({ 
             key: newKey, 
             value: String(value),
-            groupName: groupName,
+            topLevelGroup: topLevelGroup,
+            colorNameGroup: colorNameGroup,
+            varName: varName
+          });
+        } else if (parts.length === 2) {
+          const groupName = parts[0];
+          const varName = parts[1];
+          result.push({ 
+            key: newKey, 
+            value: String(value),
+            topLevelGroup: groupName,
+            colorNameGroup: groupName,
             varName: varName
           });
         } else {
@@ -186,26 +275,33 @@ function findVariableInCollection(collection: VariableCollection, variableName: 
   return collectionVariables.find(v => v.name === variableName) || null;
 }
 
-// Group color entries by their group name
-function groupColorEntries(colorEntries: Array<{ key: string; value: string; groupName?: string; varName?: string }>): Map<string, Array<{ varName: string; value: string; key: string }>> {
-  const groups = new Map<string, Array<{ varName: string; value: string; key: string }>>();
+// Group color entries by top-level group, then by color name group
+// Returns: Map<topLevelGroup, Map<colorNameGroup, colors[]>>
+function groupColorEntries(colorEntries: Array<{ key: string; value: string; topLevelGroup?: string; colorNameGroup?: string; varName?: string }>): Map<string, Map<string, Array<{ varName: string; value: string; key: string }>>> {
+  const topLevelGroups = new Map<string, Map<string, Array<{ varName: string; value: string; key: string }>>>();
   
   for (const entry of colorEntries) {
-    const groupName = entry.groupName || 'Other';
+    const topLevelGroup = entry.topLevelGroup || 'Other';
+    const colorNameGroup = entry.colorNameGroup || entry.topLevelGroup || 'Other';
     const varName = entry.varName || entry.key.split('/').pop() || entry.key;
     
-    if (!groups.has(groupName)) {
-      groups.set(groupName, []);
+    if (!topLevelGroups.has(topLevelGroup)) {
+      topLevelGroups.set(topLevelGroup, new Map());
     }
     
-    groups.get(groupName)!.push({
+    const colorGroups = topLevelGroups.get(topLevelGroup)!;
+    if (!colorGroups.has(colorNameGroup)) {
+      colorGroups.set(colorNameGroup, []);
+    }
+    
+    colorGroups.get(colorNameGroup)!.push({
       varName: varName,
       value: entry.value,
       key: entry.key
     });
   }
   
-  return groups;
+  return topLevelGroups;
 }
 
 // Create or update Figma color variables from JSON data
@@ -224,52 +320,79 @@ async function createColorVariablesFromJSON(jsonData: any, collectionName: strin
       throw new Error('No color values found in JSON. Please ensure your JSON contains color values (hex, rgb, rgba, hsl, or hsla).');
     }
     
-    // Group colors by their group name (e.g., "freshgreen")
-    const colorGroups = groupColorEntries(colorEntries);
+    // Group colors by top-level group, then by color name group
+    const topLevelGroups = groupColorEntries(colorEntries);
     
     let createdCount = 0;
     let updatedCount = 0;
     let skippedCount = 0;
     let groupsCreated = 0;
     
-    // Process each color group
-    for (const [groupName, colors] of colorGroups.entries()) {
-      try {
-        // Create variables for each color in the group
-        // Variable name will be just the number (e.g., "1", "2", "3")
-        // They'll be organized under the group name in the UI through naming convention
-        for (const colorItem of colors) {
-          try {
-            // Use group name and variable name to create a hierarchical name
-            // Format: "groupName/varName" (e.g., "freshgreen/1")
-            // This will naturally group them in Figma's UI
-            const variableName = `${groupName}/${colorItem.varName}`;
-            const sanitizedName = sanitizeVariableName(variableName);
+    // Process each top-level group (colors, colorsA, colorsDark, colorsDarkA)
+    for (const [topLevelGroup, colorGroups] of topLevelGroups.entries()) {
+      // Process each color name group within the top-level group
+      for (const [colorNameGroup, colors] of colorGroups.entries()) {
+        try {
+          // Skip "graphic" groups if all colors are white (#FFFFFF)
+          const isGraphicGroup = colorNameGroup.toLowerCase().startsWith('graphic');
+          if (isGraphicGroup) {
+            const allWhite = colors.every(colorItem => {
+              const normalizedValue = colorItem.value.trim().toUpperCase();
+              return normalizedValue === '#FFFFFF' || 
+                     normalizedValue === '#FFF' || 
+                     normalizedValue === 'FFFFFF' ||
+                     normalizedValue === 'FFF' ||
+                     normalizedValue === 'RGB(255, 255, 255)' ||
+                     normalizedValue === 'RGB(255,255,255)';
+            });
             
-            // Parse the color
-            const color = parseColor(colorItem.value);
-            
-            // Check if variable already exists in the collection
-            const existingVariable = findVariableInCollection(collection, sanitizedName);
-            
-            if (existingVariable) {
-              // Update existing variable
-              existingVariable.setValueForMode(defaultModeId, color);
-              updatedCount++;
-            } else {
-              // Create new variable with group name prefix
-              const variable = figma.variables.createVariable(sanitizedName, collection, 'COLOR');
-              variable.setValueForMode(defaultModeId, color);
-              createdCount++;
+            if (allWhite) {
+              console.log(`Skipping graphic group "${topLevelGroup}/${colorNameGroup}" - all colors are white`);
+              skippedCount += colors.length;
+              continue;
             }
-          } catch (error) {
-            skippedCount++;
-            console.warn(`Failed to create/update variable "${colorItem.key}":`, error);
           }
+          
+          // Detect if this is an alpha color group (colorsA, colorsDarkA, etc.)
+          const isAlphaGroup = topLevelGroup.toLowerCase().endsWith('a') || 
+                              topLevelGroup.toLowerCase().includes('alpha') ||
+                              colorNameGroup.toLowerCase().endsWith('a') ||
+                              colorNameGroup.toLowerCase().includes('alpha');
+          
+          // Create variables for each color in the color name group
+          // Variable name format: "topLevelGroup/colorNameGroup/varName" (e.g., "colorsDarkA/redDarkA/1")
+          // This creates nested groups in Figma's UI
+          for (const colorItem of colors) {
+            try {
+              // Create hierarchical variable name with three levels
+              const variableName = `${topLevelGroup}/${colorNameGroup}/${colorItem.varName}`;
+              const sanitizedName = sanitizeVariableName(variableName);
+              
+              // Parse the color with alpha support if it's an alpha group
+              const color = parseColor(colorItem.value, isAlphaGroup);
+              
+              // Check if variable already exists in the collection
+              const existingVariable = findVariableInCollection(collection, sanitizedName);
+              
+              if (existingVariable) {
+                // Update existing variable
+                existingVariable.setValueForMode(defaultModeId, color);
+                updatedCount++;
+              } else {
+                // Create new variable with nested group structure
+                const variable = figma.variables.createVariable(sanitizedName, collection, 'COLOR');
+                variable.setValueForMode(defaultModeId, color);
+                createdCount++;
+              }
+            } catch (error) {
+              skippedCount++;
+              console.warn(`Failed to create/update variable "${colorItem.key}":`, error);
+            }
+          }
+          groupsCreated++;
+        } catch (error) {
+          console.warn(`Failed to process group "${topLevelGroup}/${colorNameGroup}":`, error);
         }
-        groupsCreated++;
-      } catch (error) {
-        console.warn(`Failed to process group "${groupName}":`, error);
       }
     }
     

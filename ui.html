@@ -103,6 +103,55 @@
       padding: 8px 0;
       cursor: pointer;
       font-size: 13px;
+      transition: background 0.2s ease;
+    }
+
+    .token-set-item:hover {
+      background: rgba(0, 0, 0, 0.02);
+      border-radius: 4px;
+    }
+
+    .token-set-item.active {
+      background: rgba(24, 160, 251, 0.1);
+      border-radius: 4px;
+    }
+
+    .token-set-item .set-name {
+      flex: 1;
+      cursor: text;
+      user-select: none;
+    }
+
+    .token-set-item input.collection-name-edit {
+      flex: 1;
+      padding: 2px 4px;
+      border: 1px solid #18a0fb;
+      border-radius: 4px;
+      font-size: 13px;
+      font-family: inherit;
+      background: white;
+      outline: none;
+    }
+
+    .token-set-delete {
+      opacity: 0;
+      padding: 2px 6px;
+      border: none;
+      background: transparent;
+      color: #999;
+      cursor: pointer;
+      font-size: 12px;
+      border-radius: 4px;
+      transition: all 0.2s ease;
+    }
+
+    .token-set-item:hover .token-set-delete {
+      opacity: 1;
+    }
+
+    .token-set-delete:hover {
+      background: #f0f0f0;
+      color: #dc3545;
     }
 
     .token-set-radio,
@@ -667,9 +716,11 @@
         <input type="text" class="sidebar-search" id="sidebarSearch" placeholder="Search">
       </div>
       <div class="token-sets">
-        <div class="token-set-item">
-          <div class="token-set-radio checked" data-set="default"></div>
-          <span>default</span>
+        <div id="tokenSetsList">
+          <div class="token-set-item active" data-set-id="default">
+            <div class="token-set-radio checked"></div>
+            <span class="set-name" id="collectionNameDisplay">Design Tokens</span>
+          </div>
         </div>
         <button class="new-set-btn" id="newSetBtn">+ New Set</button>
       </div>
@@ -758,6 +809,7 @@
     const fileInput = document.getElementById('fileInput');
     const jsonEditor = document.getElementById('jsonEditor');
     const collectionNameInput = document.getElementById('collectionName');
+    const collectionNameDisplay = document.getElementById('collectionNameDisplay');
     const applyBtn = document.getElementById('applyBtn');
     const colorSectionHeader = document.getElementById('colorSectionHeader');
     const colorSectionToggle = document.getElementById('colorSectionToggle');
@@ -772,11 +824,187 @@
     const searchNextBtn = document.getElementById('searchNextBtn');
     const searchCloseBtn = document.getElementById('searchCloseBtn');
     const searchCount = document.getElementById('searchCount');
+    const tokenSetsList = document.getElementById('tokenSetsList');
+    const newSetBtn = document.getElementById('newSetBtn');
 
-    let jsonData = null;
+    // Token sets management
+    let tokenSets = {
+      'default': {
+        id: 'default',
+        name: 'Design Tokens',
+        jsonData: null,
+        collectionName: 'Design Tokens'
+      }
+    };
+    let currentSetId = 'default';
     let validationTimeout = null;
     let searchMatches = [];
     let currentMatchIndex = -1;
+
+    // Get current set data
+    function getCurrentSet() {
+      return tokenSets[currentSetId];
+    }
+
+    // Update current set data
+    function updateCurrentSet(data) {
+      tokenSets[currentSetId] = { ...tokenSets[currentSetId], ...data };
+    }
+
+    // Render token sets list
+    function renderTokenSets() {
+      tokenSetsList.innerHTML = '';
+      Object.values(tokenSets).forEach(set => {
+        const isActive = set.id === currentSetId;
+        const setItem = document.createElement('div');
+        setItem.className = `token-set-item ${isActive ? 'active' : ''}`;
+        setItem.dataset.setId = set.id;
+        setItem.innerHTML = `
+          <div class="token-set-radio ${isActive ? 'checked' : ''}"></div>
+          <span class="set-name">${set.name}</span>
+          ${Object.keys(tokenSets).length > 1 ? '<button class="token-set-delete" title="Delete set">×</button>' : ''}
+        `;
+        
+        // Click to switch set
+        setItem.addEventListener('click', (e) => {
+          if (!e.target.classList.contains('token-set-delete') && !e.target.classList.contains('set-name')) {
+            switchToSet(set.id);
+          }
+        });
+
+        // Double-click to rename
+        const setNameSpan = setItem.querySelector('.set-name');
+        setNameSpan.addEventListener('dblclick', (e) => {
+          e.stopPropagation();
+          renameSet(set.id, setNameSpan);
+        });
+
+        // Delete button
+        const deleteBtn = setItem.querySelector('.token-set-delete');
+        if (deleteBtn) {
+          deleteBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            deleteSet(set.id);
+          });
+        }
+
+        tokenSetsList.appendChild(setItem);
+      });
+    }
+
+    // Switch to a different set
+    function switchToSet(setId) {
+      currentSetId = setId;
+      const set = tokenSets[setId];
+      
+      // Update UI with set data
+      jsonData = set.jsonData;
+      collectionNameInput.value = set.collectionName;
+      collectionNameDisplay.textContent = set.name;
+      
+      if (jsonData) {
+        jsonEditor.value = JSON.stringify(jsonData, null, 2);
+        jsonEditor.classList.remove('error');
+        uploadArea.style.display = 'none';
+        renderColorPalette();
+        applyBtn.disabled = false;
+      } else {
+        jsonEditor.value = '';
+        uploadArea.style.display = 'block';
+        colorGroups.innerHTML = '';
+        applyBtn.disabled = true;
+      }
+      
+      renderTokenSets();
+    }
+
+    // Create new set
+    function createNewSet() {
+      const setId = 'set_' + Date.now();
+      const setName = `Set ${Object.keys(tokenSets).length}`;
+      
+      tokenSets[setId] = {
+        id: setId,
+        name: setName,
+        jsonData: null,
+        collectionName: setName
+      };
+      
+      switchToSet(setId);
+    }
+
+    // Rename set
+    function renameSet(setId, nameSpan) {
+      const set = tokenSets[setId];
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.value = set.name;
+      input.className = 'collection-name-edit';
+      
+      nameSpan.style.display = 'none';
+      nameSpan.parentNode.insertBefore(input, nameSpan.nextSibling);
+      input.focus();
+      input.select();
+      
+      const saveName = () => {
+        const newName = input.value.trim() || set.name;
+        set.name = newName;
+        set.collectionName = newName;
+        nameSpan.textContent = newName;
+        input.remove();
+        nameSpan.style.display = '';
+        collectionNameInput.value = newName;
+        collectionNameDisplay.textContent = newName;
+      };
+      
+      input.addEventListener('blur', saveName);
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          saveName();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          input.remove();
+          nameSpan.style.display = '';
+        }
+      });
+    }
+
+    // Delete set
+    function deleteSet(setId) {
+      if (Object.keys(tokenSets).length <= 1) {
+        alert('Cannot delete the last set');
+        return;
+      }
+      
+      if (confirm(`Delete set "${tokenSets[setId].name}"?`)) {
+        delete tokenSets[setId];
+        if (currentSetId === setId) {
+          // Switch to first available set
+          const firstSetId = Object.keys(tokenSets)[0];
+          switchToSet(firstSetId);
+        } else {
+          renderTokenSets();
+        }
+      }
+    }
+
+    // Update collection name display when input changes
+    collectionNameInput.addEventListener('input', () => {
+      const collectionName = collectionNameInput.value.trim() || 'Design Tokens';
+      collectionNameDisplay.textContent = collectionName;
+      updateCurrentSet({ collectionName: collectionName });
+    });
+
+    // New set button
+    newSetBtn.addEventListener('click', () => {
+      createNewSet();
+    });
+
+    // Initialize
+    renderTokenSets();
+
+    // Double-click to rename collection (handled in renderTokenSets for each set)
 
     // Navigation tabs
     navTabs.forEach(tab => {
@@ -851,6 +1079,7 @@
         try {
           const parsed = JSON.parse(e.target.result);
           jsonData = parsed;
+          updateCurrentSet({ jsonData: parsed });
           jsonEditor.value = JSON.stringify(parsed, null, 2);
           jsonEditor.classList.remove('error');
           uploadArea.style.display = 'none';
@@ -860,6 +1089,7 @@
           jsonEditor.value = e.target.result;
           jsonEditor.classList.add('error');
           jsonData = null;
+          updateCurrentSet({ jsonData: null });
         }
       };
       reader.readAsText(file);
@@ -979,12 +1209,13 @@
     }
 
     function renderColorPalette() {
-      if (!jsonData) {
+      const currentSet = getCurrentSet();
+      if (!currentSet.jsonData) {
         colorGroups.innerHTML = '<div class="empty-state"><div class="empty-state-text">No colors found</div></div>';
         return;
       }
 
-      const colors = extractColors(jsonData);
+      const colors = extractColors(currentSet.jsonData);
       if (colors.length === 0) {
         colorGroups.innerHTML = '<div class="empty-state"><div class="empty-state-text">No colors found</div></div>';
         return;
@@ -1093,11 +1324,13 @@
         const parsed = JSON.parse(text);
         jsonEditor.classList.remove('error');
         jsonData = parsed;
+        updateCurrentSet({ jsonData: parsed });
         renderColorPalette();
         return true;
       } catch (error) {
         jsonEditor.classList.add('error');
         jsonData = null;
+        updateCurrentSet({ jsonData: null });
         return false;
       }
     }
@@ -1118,6 +1351,7 @@
         jsonEditor.value = JSON.stringify(parsed, null, 2);
         jsonEditor.classList.remove('error');
         jsonData = parsed;
+        updateCurrentSet({ jsonData: parsed });
         renderColorPalette();
       } catch (error) {
         jsonEditor.classList.add('error');
@@ -1127,6 +1361,7 @@
     clearBtn.addEventListener('click', () => {
       jsonEditor.value = '';
       jsonData = null;
+      updateCurrentSet({ jsonData: null });
       applyBtn.disabled = true;
       uploadArea.style.display = 'block';
       colorGroups.innerHTML = '';
@@ -1231,12 +1466,13 @@
 
     // Apply button
     applyBtn.addEventListener('click', () => {
-      if (!jsonData) return;
-      const collectionName = collectionNameInput.value.trim() || 'Design Tokens';
+      const currentSet = getCurrentSet();
+      if (!currentSet.jsonData) return;
+      const collectionName = collectionNameInput.value.trim() || currentSet.name;
       parent.postMessage({
         pluginMessage: {
           type: 'upload-json',
-          data: jsonData,
+          data: currentSet.jsonData,
           collectionName: collectionName
         }
       }, '*');
